@@ -1,0 +1,73 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Bulk Mailer Dashboard</title>
+  <style>
+    body { font-family:sans-serif; padding:20px; background:#fafafa }
+    .card { background:#fff; padding:20px; border-radius:10px; box-shadow:0 3px 12px rgba(0,0,0,.1); max-width:900px; margin:auto }
+    textarea, input { width:100%; padding:10px; margin:8px 0; border-radius:6px; border:1px solid #ccc }
+    label { font-weight:bold }
+    button { padding:10px 16px; background:#0b996e; color:#fff; border:0; border-radius:6px; cursor:pointer }
+    .row { display:flex; gap:12px }
+    .row > * { flex:1 }
+    #preview { border:1px solid #ddd; padding:12px; margin-top:12px; background:#f9f9f9 }
+    #progress { margin-top:20px; font-weight:bold }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>Bulk Mailer</h1>
+    <form id="sendForm" enctype="multipart/form-data">
+      <label>From name</label>
+      <input name="from_name" value="Acme Inc" />
+      <label>From email</label>
+      <input name="from_email" value="no-reply@yourdomain.com" />
+      <label>Subject</label>
+      <input name="subject" placeholder="Subject" required />
+      <label>CSV file (email,name)</label>
+      <input type="file" name="recipients" required />
+      <label>Message template (HTML). Placeholders: {{name}}, {{unsubscribe}}</label>
+      <textarea name="body" rows="10"><p>Hello {{name}},</p><p>This is a test email.</p><p><a href="{{unsubscribe}}">Unsubscribe</a></p></textarea>
+      <button type="submit">Send</button>
+    </form>
+    <h2>Preview</h2>
+    <div id="preview"></div>
+    <div id="progress"></div>
+  </div>
+<script>
+const BACKEND_URL = "https://YOUR_BACKEND_URL_HERE"; // <-- replace with Render URL
+
+const form = document.getElementById('sendForm');
+const preview = document.getElementById('preview');
+const progress = document.getElementById('progress');
+
+form.body.addEventListener('input', updatePreview);
+updatePreview();
+
+function updatePreview() {
+  const tpl = form.body.value;
+  preview.innerHTML = tpl.replace(/{{name}}/g,'Alice').replace(/{{unsubscribe}}/g,'https://example.com/unsub');
+}
+
+form.addEventListener('submit', async e => {
+  e.preventDefault();
+  const data = new FormData(form);
+  const resp = await fetch(`${BACKEND_URL}/send`, { method:'POST', body:data });
+  const r = await resp.json();
+  progress.innerText = `Started sending to ${r.total} recipients...`;
+});
+
+// Live progress via WebSocket
+const ws = new WebSocket(BACKEND_URL.replace(/^http/, "ws"));
+ws.onmessage = e => {
+  const msg = JSON.parse(e.data);
+  if (msg.type==='progress') {
+    progress.innerText = `Sent: ${msg.sent}, Failed: ${msg.failed}, Skipped: ${msg.skipped}`;
+  } else if (msg.type==='done') {
+    progress.innerText = `Done! Sent=${msg.sent}, Failed=${msg.failed}`;
+  }
+};
+</script>
+</body>
+</html>
